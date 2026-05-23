@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Outputs
+*.gif
+palette.png
+
+# Slim ffmpeg build (produced by scripts/build-slim-ffmpeg.sh)
+.ffmpeg-build/
+tools/ffmpeg.exe
+test_tmp/
