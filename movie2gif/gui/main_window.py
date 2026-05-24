@@ -95,6 +95,7 @@ class MainWindow(QMainWindow):
         self._thread: QThread | None = None
         self._worker: ConvertWorker | None = None
         self._suppress_preset_switch = False
+        self._output_auto = True
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -166,6 +167,7 @@ class MainWindow(QMainWindow):
         out_row = QHBoxLayout()
         self._output_edit = QLineEdit()
         self._output_edit.setPlaceholderText("출력 파일 경로 (.gif)")
+        self._output_edit.textEdited.connect(self._on_output_edited)
         out_browse = QPushButton("…")
         out_browse.setFixedWidth(32)
         out_browse.clicked.connect(self._pick_output)
@@ -234,10 +236,12 @@ class MainWindow(QMainWindow):
         self._start_spin.setMaximum(max(info.duration, 0.01))
         self._end_spin.setMaximum(max(info.duration, 0.01))
 
-        # Suggest output path
-        if not self._output_edit.text().strip():
+        # Suggest output path. Refresh the auto-generated name when a new video
+        # is loaded, but keep a path the user typed or picked manually.
+        if self._output_auto or not self._output_edit.text().strip():
             out = str(Path(path).with_suffix(".gif"))
             self._output_edit.setText(out)
+            self._output_auto = True
 
         self._convert_btn.setEnabled(True)
 
@@ -284,6 +288,11 @@ class MainWindow(QMainWindow):
             if not path.lower().endswith(".gif"):
                 path += ".gif"
             self._output_edit.setText(path)
+            self._output_auto = False
+
+    def _on_output_edited(self, _text: str) -> None:
+        # User typed in the field, so stop auto-overwriting it on video load.
+        self._output_auto = False
 
     def _open_output_folder(self) -> None:
         out = self._output_edit.text().strip()
