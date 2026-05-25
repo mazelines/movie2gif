@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QUrl
-from PySide6.QtGui import QDesktopServices, QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QDesktopServices, QDragEnterEvent, QDropEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -33,6 +33,55 @@ from .worker import ConvertWorker, run_in_thread
 
 
 SUPPORTED_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
+
+BANNER_IMAGE = "mazelinebanner.jpg"
+BANNER_URL = "https://mazeline.tech/"
+
+
+def _asset_path(name: str) -> str:
+    """Resolve a bundled image under movie2gif/img, dev tree or PyInstaller."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "movie2gif" / "img" / name
+        if bundled.is_file():
+            return str(bundled)
+    return str(Path(__file__).resolve().parent.parent / "img" / name)
+
+
+class ClickableBanner(QLabel):
+    """Bottom ad banner: scales to width, keeps aspect ratio, opens a URL."""
+
+    def __init__(self, image_path: str, url: str) -> None:
+        super().__init__()
+        self._url = url
+        self._pixmap = QPixmap(image_path)
+        self.setAlignment(Qt.AlignCenter)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip(f"메이즈라인 — {url}")
+        self.setStyleSheet("QLabel { margin-top: 4px; }")
+        if self._pixmap.isNull():
+            # Missing image: fall back to a plain text link so the click still works.
+            self.setText(f'<a href="{url}">메이즈라인 — mazeline.tech</a>')
+            self.setOpenExternalLinks(True)
+        else:
+            self._rescale()
+
+    def _rescale(self) -> None:
+        if self._pixmap.isNull():
+            return
+        w = max(self.width(), 1)
+        scaled = self._pixmap.scaledToWidth(w, Qt.SmoothTransformation)
+        self.setPixmap(scaled)
+        self.setFixedHeight(scaled.height())
+
+    def resizeEvent(self, ev) -> None:  # type: ignore[override]
+        self._rescale()
+        super().resizeEvent(ev)
+
+    def mousePressEvent(self, ev) -> None:  # type: ignore[override]
+        if not self._pixmap.isNull() and ev.button() == Qt.LeftButton:
+            QDesktopServices.openUrl(QUrl(self._url))
+        super().mousePressEvent(ev)
 
 
 class DropFrame(QFrame):
@@ -208,6 +257,10 @@ class MainWindow(QMainWindow):
         self._log.setMaximumBlockCount(2000)
         self._log.setStyleSheet("font-family: Consolas, 'Courier New', monospace; font-size: 11px;")
         root.addWidget(self._log, 1)
+
+        # Mazeline ad banner (clickable, bottom)
+        self._banner = ClickableBanner(_asset_path(BANNER_IMAGE), BANNER_URL)
+        root.addWidget(self._banner)
 
         self._apply_preset(get_preset("Web Standard"))
 

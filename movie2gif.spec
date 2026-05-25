@@ -22,9 +22,16 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 
 _HERE = Path(SPECPATH)  # provided by PyInstaller
 _SLIM_FFMPEG = _HERE / "tools" / "ffmpeg.exe"
+_BANNER = _HERE / "movie2gif" / "img" / "mazelinebanner.jpg"
 
 binaries: list[tuple[str, str]] = []
 excludes: list[str] = []
+
+# Bundle the Mazeline banner image, mirroring movie2gif/img so the runtime
+# _asset_path() resolver finds it under sys._MEIPASS/movie2gif/img.
+datas: list[tuple[str, str]] = []
+if _BANNER.is_file():
+    datas.append((str(_BANNER), "movie2gif/img"))
 
 if _SLIM_FFMPEG.is_file():
     # Bundle the slim build at tools/ffmpeg.exe inside the .exe. Match the
@@ -47,7 +54,7 @@ a = Analysis(
     ["run.py"],
     pathex=[],
     binaries=binaries,
-    datas=[],
+    datas=datas,
     hiddenimports=[
         "movie2gif",
         "movie2gif.ffmpeg_runner",
