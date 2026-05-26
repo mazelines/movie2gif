@@ -145,6 +145,7 @@ class MainWindow(QMainWindow):
         self._worker: ConvertWorker | None = None
         self._suppress_preset_switch = False
         self._output_auto = True
+        self._closing = False
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -408,6 +409,8 @@ class MainWindow(QMainWindow):
         self._stage_label.setText(f"{label} · {fraction * 100:.1f}%")
 
     def _on_finished(self, result: ConvertResult) -> None:
+        if self._closing:
+            return
         self._progress.setValue(1000)
         mb = result.size_bytes / (1024 * 1024)
         self._stage_label.setText(f"완료 · {mb:.2f} MB")
@@ -415,6 +418,10 @@ class MainWindow(QMainWindow):
         self._open_btn.setEnabled(True)
 
     def _on_failed(self, message: str) -> None:
+        if self._closing:
+            # App is shutting down (conversion cancelled by closing the
+            # window): don't pop a modal dialog that would block the exit.
+            return
         self._stage_label.setText("실패")
         self._log_line(f"실패: {message}")
         QMessageBox.warning(self, "변환 실패", message)
@@ -426,6 +433,23 @@ class MainWindow(QMainWindow):
         self._worker = None
         self._convert_btn.setText("변환")
         self._convert_btn.setEnabled(self._video_path is not None)
+
+    def closeEvent(self, ev) -> None:  # type: ignore[override]
+        # If a conversion is running, cancel it and wait for the worker thread
+        # to unwind before closing. The cancel path terminates the ffmpeg
+        # subprocess; without this the QThread would be destroyed mid-run and
+        # ffmpeg would be orphaned (kept running after the app exits).
+        if self._worker is not None and self._thread is not None:
+            self._closing = True
+            self._worker.cancel()
+            # Ask the worker thread's event loop to exit once run() returns.
+            # Called directly (not via signal) because the GUI thread is about
+            # to block in wait() and could not deliver a queued quit().
+            self._thread.quit()
+            if not self._thread.wait(5000):
+                self._thread.terminate()
+                self._thread.wait(2000)
+        super().closeEvent(ev)
 
     # ---- Logging ----------------------------------------------------------
 

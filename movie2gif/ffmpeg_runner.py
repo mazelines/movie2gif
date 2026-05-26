@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
@@ -333,12 +335,15 @@ def _run_with_progress(
     start, end, label = stage
     span = end - start
     stderr_buf: list[str] = []
+    cancelled = False
     try:
         assert proc.stdout is not None and proc.stderr is not None
 
-        # Drain stderr in a background thread to avoid pipe deadlocks.
-        import threading
-
+        # Drain stderr and progress (stdout) in background threads so that
+        # cancellation can be polled independently. ffmpeg's palettegen pass
+        # emits almost no progress lines until it has read the whole input, so
+        # checking the cancel flag only on each progress line would let a
+        # cancel sit unnoticed for seconds (and orphan the process on close).
         def _drain_stderr() -> None:
             assert proc.stderr is not None
             for line in proc.stderr:
@@ -346,31 +351,41 @@ def _run_with_progress(
                 if on_log:
                     on_log(line.rstrip())
 
-        t = threading.Thread(target=_drain_stderr, daemon=True)
-        t.start()
+        def _drain_progress() -> None:
+            for key, value in iter_ffmpeg_progress(proc):
+                if key == "out_time_ms":
+                    try:
+                        cur = int(value) / 1_000_000.0  # microseconds despite the name
+                    except ValueError:
+                        continue
+                    frac = max(0.0, min(1.0, cur / total_seconds))
+                    if on_progress:
+                        on_progress(start + span * frac, label)
+                elif key == "progress" and value == "end":
+                    if on_progress:
+                        on_progress(end, label)
 
-        for key, value in iter_ffmpeg_progress(proc):
+        te = threading.Thread(target=_drain_stderr, daemon=True)
+        tp = threading.Thread(target=_drain_progress, daemon=True)
+        te.start()
+        tp.start()
+
+        # Poll for completion or cancellation (~0.1s latency).
+        while proc.poll() is None:
             if cancel_check and cancel_check():
+                cancelled = True
                 proc.terminate()
                 try:
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-                raise RuntimeError("사용자가 변환을 취소했습니다.")
-            if key == "out_time_ms":
-                try:
-                    cur = int(value) / 1_000_000.0  # microseconds despite the name
-                except ValueError:
-                    continue
-                frac = max(0.0, min(1.0, cur / total_seconds))
-                if on_progress:
-                    on_progress(start + span * frac, label)
-            elif key == "progress" and value == "end":
-                if on_progress:
-                    on_progress(end, label)
+                break
+            time.sleep(0.1)
 
-        proc.wait()
-        t.join(timeout=1)
+        te.join(timeout=1)
+        tp.join(timeout=1)
+        if cancelled:
+            raise RuntimeError("사용자가 변환을 취소했습니다.")
         if proc.returncode != 0:
             tail = "".join(stderr_buf[-20:])
             raise RuntimeError(
