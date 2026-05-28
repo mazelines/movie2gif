@@ -281,14 +281,12 @@ class MainWindow(QMainWindow):
             f"길이 {info.duration:.2f}s · 해상도 {info.width}×{info.height} · {info.fps:.2f} fps"
         )
 
-        # Default trim: full clip, but cap at 5s if longer than 10s
-        self._start_spin.setValue(0.0)
-        if info.duration > 10.0:
-            self._end_spin.setValue(5.0)
-        else:
-            self._end_spin.setValue(round(info.duration, 2))
+        # Auto-detect the clip length: select the whole video by default so the
+        # end time matches the source duration without manual adjustment.
         self._start_spin.setMaximum(max(info.duration, 0.01))
         self._end_spin.setMaximum(max(info.duration, 0.01))
+        self._start_spin.setValue(0.0)
+        self._end_spin.setValue(round(info.duration, 2))
 
         # Suggest output path. Refresh the auto-generated name when a new video
         # is loaded, but keep a path the user typed or picked manually.
