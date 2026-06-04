@@ -23,7 +23,7 @@ def scaled_height(src_w: int, src_h: int, target_w: int) -> int:
     target_w == 0 means 'keep original', so the source height is returned.
     """
     if target_w <= 0 or src_w <= 0:
-        return src_h
+        return src_h - (src_h % 2)
     h = round(src_h * target_w / src_w)
     return h - (h % 2)  # ffmpeg-friendly even height
 

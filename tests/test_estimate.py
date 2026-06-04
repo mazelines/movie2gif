@@ -1,5 +1,3 @@
-import pytest
-
 from movie2gif.gui.estimate import estimate_bytes, format_size, scaled_height
 
 
@@ -10,6 +8,11 @@ def test_scaled_height_keeps_aspect_even():
 
 def test_scaled_height_zero_width_returns_source():
     assert scaled_height(1920, 1080, 0) == 1080
+
+
+def test_scaled_height_zero_width_odd_source_made_even():
+    # target_w == 0 keeps original, but height must still be even for ffmpeg.
+    assert scaled_height(1920, 1079, 0) == 1078
 
 
 def test_estimate_standard_preset_in_sane_range():
