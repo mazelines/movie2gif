@@ -26,3 +26,29 @@ def test_set_duration_initialises_full_range(qtbot):
     qtbot.addWidget(strip)
     strip.set_duration(8.0)
     assert strip.trim_range() == (0.0, 8.0)
+
+
+def test_apply_drag_end_handle_respects_min_gap(qtbot):
+    strip = TrimStrip()
+    qtbot.addWidget(strip)
+    strip.resize(212, 50)  # track_width = 212 - 2*3 = 206
+    strip.set_duration(10.0)
+    # Drag the END handle far left, past the start: it must stay >= start + 0.05.
+    strip._dragging = "end"
+    strip._apply_drag(0.0)  # pixel 0 -> ~0s, but clamped above start
+    start, end = strip.trim_range()
+    assert end >= start + 0.05
+    assert start == 0.0
+
+
+def test_apply_drag_start_handle_respects_min_gap(qtbot):
+    strip = TrimStrip()
+    qtbot.addWidget(strip)
+    strip.resize(212, 50)
+    strip.set_duration(10.0)
+    # Drag the START handle far right, past the end: it must stay <= end - 0.05.
+    strip._dragging = "start"
+    strip._apply_drag(10_000.0)  # huge pixel -> clamps to 10s, but capped below end
+    start, end = strip.trim_range()
+    assert start <= end - 0.05
+    assert end == 10.0
