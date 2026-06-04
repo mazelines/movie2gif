@@ -414,3 +414,49 @@ def frame_timestamps(duration: float, count: int) -> list[float]:
         return [0.0] * count
     slice_len = duration / count
     return [round(slice_len * (i + 0.5), 3) for i in range(count)]
+
+
+def extract_frames(
+    path: str | os.PathLike[str], count: int, width: int = 160
+) -> list[bytes]:
+    """Extract `count` evenly-spaced PNG frames from a video as raw bytes.
+
+    PNG (not JPEG) because the bundled slim ffmpeg ships only the gif/png/rawvideo
+    encoders — it has no mjpeg encoder. Best-effort: a frame that fails to extract
+    is skipped, so the returned list may be shorter than `count`. Used only for
+    preview/filmstrip thumbnails, so failures must never raise into conversion.
+    """
+    if count <= 0:
+        return []
+    ffmpeg = resolve_ffmpeg()
+    info = probe_video(path)
+    stamps = frame_timestamps(info.duration, count)
+
+    import tempfile
+
+    frames: list[bytes] = []
+    with tempfile.TemporaryDirectory(prefix="m2g_frames_") as tmp:
+        for i, ts in enumerate(stamps):
+            out = os.path.join(tmp, f"f{i}.png")
+            cmd = [
+                ffmpeg,
+                "-hide_banner",
+                "-nostats",
+                "-loglevel",
+                "error",
+                "-y",
+                "-ss",
+                f"{ts:.3f}",
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-vf",
+                f"scale={width}:-1:flags=lanczos",
+                out,
+            ]
+            proc = subprocess.run(cmd, **_run_kwargs())
+            if proc.returncode == 0 and os.path.isfile(out):
+                with open(out, "rb") as fh:
+                    frames.append(fh.read())
+    return frames
