@@ -322,26 +322,31 @@ git commit -m "feat: add frame_timestamps helper for thumbnail sampling"
 
 `tests/test_extract_frames.py`:
 
+> NOTE: The project bundles a **slim ffmpeg** (`tools/ffmpeg.exe`) whose only
+> muxers are `gif`/`image2` and only encoders are `gif`/`png`/`rawvideo` — it
+> **cannot** synthesize a test clip (no `lavfi`/`testsrc`) or write mp4. So the
+> fixture clip is generated with **imageio-ffmpeg's full binary** (a project
+> dependency), while `extract_frames` itself uses the resolved (slim) ffmpeg to
+> decode the mp4 and write **PNG** frames. Frames are PNG (slim has no mjpeg
+> encoder), so the signature check is the PNG magic bytes.
+
 ```python
-import shutil
 import subprocess
 
 import pytest
 
-from movie2gif.ffmpeg_runner import extract_frames, resolve_ffmpeg
+import imageio_ffmpeg
+
+from movie2gif.ffmpeg_runner import extract_frames
 
 
-def _ffmpeg_or_skip():
-    try:
-        return resolve_ffmpeg()
-    except Exception:
-        pytest.skip("ffmpeg not available")
-
-
-def _make_test_video(path, ffmpeg):
-    # 2-second synthetic test clip via ffmpeg's testsrc generator.
+def _make_test_video(path):
+    # 2s synthetic clip via imageio-ffmpeg's FULL binary (slim bundle can't
+    # synthesize or mux mp4). extract_frames still uses the resolved ffmpeg.
+    ff = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run(
-        [ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=10", str(path)],
+        [ff, "-y", "-f", "lavfi",
+         "-i", "testsrc=duration=2:size=320x240:rate=10", str(path)],
         check=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -349,21 +354,19 @@ def _make_test_video(path, ffmpeg):
 
 
 def test_extract_returns_requested_count(tmp_path):
-    ffmpeg = _ffmpeg_or_skip()
     video = tmp_path / "clip.mp4"
-    _make_test_video(video, ffmpeg)
+    _make_test_video(video)
 
     frames = extract_frames(str(video), count=8, width=120)
     assert len(frames) == 8
-    # Each frame is a non-trivial JPEG byte blob starting with the JPEG SOI marker.
+    # Each frame is a non-trivial PNG byte blob starting with the PNG signature.
     assert all(isinstance(f, bytes) and len(f) > 100 for f in frames)
-    assert all(f[:2] == b"\xff\xd8" for f in frames)
+    assert all(f[:4] == b"\x89PNG" for f in frames)
 
 
 def test_extract_zero_count_empty(tmp_path):
-    ffmpeg = _ffmpeg_or_skip()
     video = tmp_path / "clip.mp4"
-    _make_test_video(video, ffmpeg)
+    _make_test_video(video)
     assert extract_frames(str(video), count=0) == []
 ```
 
@@ -380,11 +383,12 @@ Uses the existing `resolve_ffmpeg`, `_run_kwargs`, `probe_video`, and `frame_tim
 def extract_frames(
     path: str | os.PathLike[str], count: int, width: int = 160
 ) -> list[bytes]:
-    """Extract `count` evenly-spaced JPEG frames from a video as raw bytes.
+    """Extract `count` evenly-spaced PNG frames from a video as raw bytes.
 
-    Best-effort: a frame that fails to extract is skipped, so the returned list
-    may be shorter than `count`. Used only for preview/filmstrip thumbnails, so
-    failures must never raise into the conversion flow.
+    PNG (not JPEG) because the bundled slim ffmpeg ships only the gif/png/rawvideo
+    encoders — it has no mjpeg encoder. Best-effort: a frame that fails to extract
+    is skipped, so the returned list may be shorter than `count`. Used only for
+    preview/filmstrip thumbnails, so failures must never raise into conversion.
     """
     if count <= 0:
         return []
@@ -397,7 +401,7 @@ def extract_frames(
     frames: list[bytes] = []
     with tempfile.TemporaryDirectory(prefix="m2g_frames_") as tmp:
         for i, ts in enumerate(stamps):
-            out = os.path.join(tmp, f"f{i}.jpg")
+            out = os.path.join(tmp, f"f{i}.png")
             cmd = [
                 ffmpeg,
                 "-hide_banner",
@@ -413,8 +417,6 @@ def extract_frames(
                 "1",
                 "-vf",
                 f"scale={width}:-1:flags=lanczos",
-                "-q:v",
-                "4",
                 out,
             ]
             proc = subprocess.run(cmd, **_run_kwargs())
@@ -1914,7 +1916,7 @@ class FrameLoader(QObject):
             pixmaps: list[QPixmap] = []
             for blob in raw:
                 pm = QPixmap()
-                pm.loadFromData(blob, "JPG")
+                pm.loadFromData(blob)  # auto-detect (extract_frames emits PNG)
                 if not pm.isNull():
                     pixmaps.append(pm)
             self.framesReady.emit(pixmaps)
