@@ -400,3 +400,17 @@ def _shquote(s: str) -> str:
     if not s or any(c in s for c in ' "\''):
         return '"' + s.replace('"', '\\"') + '"'
     return s
+
+
+def frame_timestamps(duration: float, count: int) -> list[float]:
+    """Evenly spaced sample timestamps (seconds) across a clip for thumbnails.
+
+    Samples at the center of each of `count` equal slices so the first and last
+    frames are representative rather than the exact (often black) end frames.
+    """
+    if count <= 0:
+        return []
+    if duration <= 0:
+        return [0.0] * count
+    slice_len = duration / count
+    return [round(slice_len * (i + 0.5), 3) for i in range(count)]
