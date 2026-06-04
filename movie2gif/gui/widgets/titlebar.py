@@ -42,9 +42,7 @@ class TitleBar(QWidget):
 
     def _win_btn(self, glyph: str, name: str) -> QPushButton:
         b = QPushButton(glyph)
-        b.setObjectName(name if name == "WinClose" else "WinBtn")
-        if name == "WinClose":
-            b.setProperty("class", "close")
+        b.setObjectName(name)
         b.setFixedSize(26, 24)
         b.setCursor(Qt.PointingHandCursor)
         return b
