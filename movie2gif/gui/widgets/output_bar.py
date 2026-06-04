@@ -3,8 +3,6 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
 
-from .. import theme
-
 
 class OutputBar(QFrame):
     """Output path bar: 출력 tag, elided path, 변경 button."""
