@@ -26,3 +26,6 @@ test_tmp/
 
 # OMC tooling state
 .omc/
+
+# FTP deploy credentials (real secrets — never commit; see ftp-config.example.json)
+ftp-config.json
