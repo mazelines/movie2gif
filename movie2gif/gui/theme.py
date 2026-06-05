@@ -172,4 +172,20 @@ def app_qss() -> str:
     #FootText {{ color: {FOOT_TEXT}; font-weight: 600; font-size: 10px; }}
     #FootLink {{ color: {TB_NAME}; font-weight: 800; font-size: 10px;
         letter-spacing: 1px; }}
+
+    /* Dialogs / message boxes — the global QWidget rule otherwise leaves these
+       with no background and they render black. Paint them paper to match the
+       app, with a coral default button. */
+    QMessageBox, QDialog {{ background: {PAPER}; }}
+    QMessageBox QLabel, QDialog QLabel {{ color: {INK}; font-size: 13px; }}
+    QMessageBox QPushButton, QDialog QPushButton {{
+        background: {SURFACE}; color: {INK}; border: 1px solid {LINE};
+        border-radius: 8px; padding: 6px 16px; min-width: 72px; font-weight: 700;
+    }}
+    QMessageBox QPushButton:hover, QDialog QPushButton:hover {{
+        background: {SURFACE_2}; }}
+    QMessageBox QPushButton:default, QDialog QPushButton:default {{
+        background: {CORAL}; color: white; border: none; }}
+    QMessageBox QPushButton:default:hover, QDialog QPushButton:default:hover {{
+        background: #E2664B; }}
     """
