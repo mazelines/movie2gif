@@ -18,8 +18,8 @@ import urllib.request
 
 from PySide6.QtCore import QObject, Signal
 
-MANIFEST_URL = "https://mazeline.tech/latest.yml"
-DOWNLOAD_URL = "https://mazeline.tech/movie2gif.zip"
+MANIFEST_URL = "https://mazeline.tech/updates/movie2gif/latest.yml"
+DOWNLOAD_URL = "https://mazeline.tech/updates/movie2gif/movie2gif.zip"
 
 
 def parse_manifest(text: str) -> dict[str, str]:

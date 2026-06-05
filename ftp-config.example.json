@@ -2,7 +2,7 @@
   "host": "mazeline.tech",
   "user": "mazeline",
   "password": "YOUR_FTP_PASSWORD_HERE",
-  "remotePath": "/",
+  "remotePath": "/updates/movie2gif/",
   "secure": false,
   "uploads": [
     "dist/movie2gif.exe",

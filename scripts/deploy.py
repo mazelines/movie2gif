@@ -115,6 +115,21 @@ def _load_config(path: Path) -> dict:
     return cfg
 
 
+def _ensure_remote_dir(ftp: ftplib.FTP, path: str) -> None:
+    """cwd into `path`, creating each missing segment (mkdir -p over FTP)."""
+    if path.startswith("/"):
+        try:
+            ftp.cwd("/")
+        except ftplib.all_errors:
+            pass
+    for seg in (s for s in path.split("/") if s):
+        try:
+            ftp.cwd(seg)
+        except ftplib.all_errors:
+            ftp.mkd(seg)  # create the missing directory, then enter it
+            ftp.cwd(seg)
+
+
 def _connect(cfg: dict) -> ftplib.FTP:
     cls = ftplib.FTP_TLS if cfg["secure"] else ftplib.FTP
     ftp = cls()
@@ -122,7 +137,7 @@ def _connect(cfg: dict) -> ftplib.FTP:
     ftp.login(cfg["user"], cfg["password"])
     if isinstance(ftp, ftplib.FTP_TLS):
         ftp.prot_p()  # encrypt the data channel too
-    ftp.cwd(cfg["remotePath"] or "/")
+    _ensure_remote_dir(ftp, cfg["remotePath"] or "/")
     return ftp
 
 
