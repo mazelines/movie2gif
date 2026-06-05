@@ -17,6 +17,7 @@ from .. import theme
 _FRAMES = 16
 _HANDLE_W = 9
 _PAD = 3
+_HANDLE_GRAB = 10  # px proximity to a handle that counts as grabbing it
 
 
 def pixel_to_seconds(x: float, track_width: float, duration: float) -> float:
@@ -40,7 +41,11 @@ class TrimStrip(QWidget):
         self._start = 0.0
         self._end = 0.0
         self._frames: list[QPixmap] = []
-        self._dragging: str | None = None  # "start" | "end" | None
+        self._dragging: str | None = None  # "start" | "end" | "range" | None
+        # range-drag anchors (set on press when grabbing the middle):
+        self._press_t = 0.0
+        self._start0 = 0.0
+        self._end0 = 0.0
 
     # ---- API --------------------------------------------------------------
     def set_duration(self, seconds: float) -> None:
@@ -123,23 +128,62 @@ class TrimStrip(QWidget):
             )
 
     # ---- interaction ------------------------------------------------------
+    def _x_to_time(self, x: float) -> float:
+        return pixel_to_seconds(x - _PAD, self._track_width(), self._duration)
+
     def mousePressEvent(self, ev: QMouseEvent) -> None:  # type: ignore[override]
         if self._duration <= 0:
             return
         x = ev.position().x()
         xs = self._time_to_x(self._start)
         xe = self._time_to_x(self._end)
-        self._dragging = "start" if abs(x - xs) <= abs(x - xe) else "end"
-        self._apply_drag(x)
+        near_start = abs(x - xs) <= _HANDLE_GRAB
+        near_end = abs(x - xe) <= _HANDLE_GRAB
+        if near_start and abs(x - xs) <= abs(x - xe):
+            self._dragging = "start"
+            self._apply_drag(x)
+        elif near_end:
+            self._dragging = "end"
+            self._apply_drag(x)
+        elif xs < x < xe:
+            # grabbed the middle of the selection -> move the whole range
+            self._dragging = "range"
+            self._press_t = self._x_to_time(x)
+            self._start0 = self._start
+            self._end0 = self._end
+        else:
+            # clicked outside the selection -> nearest handle jumps there
+            self._dragging = "start" if abs(x - xs) <= abs(x - xe) else "end"
+            self._apply_drag(x)
 
     def mouseMoveEvent(self, ev: QMouseEvent) -> None:  # type: ignore[override]
-        if self._dragging:
-            self._apply_drag(ev.position().x())
+        x = ev.position().x()
+        if self._dragging == "range":
+            self._apply_range(x)
+        elif self._dragging in ("start", "end"):
+            self._apply_drag(x)
+        else:
+            self._update_cursor(x)
 
     def mouseReleaseEvent(self, ev: QMouseEvent) -> None:  # type: ignore[override]
         self._dragging = None
 
+    def _update_cursor(self, x: float) -> None:
+        """Hover affordance: split cursor on a handle, move cursor on the range."""
+        if self._duration <= 0:
+            self.setCursor(Qt.ArrowCursor)
+            return
+        xs = self._time_to_x(self._start)
+        xe = self._time_to_x(self._end)
+        if abs(x - xs) <= _HANDLE_GRAB or abs(x - xe) <= _HANDLE_GRAB:
+            self.setCursor(Qt.SplitHCursor)
+        elif xs < x < xe:
+            self.setCursor(Qt.SizeAllCursor)
+        else:
+            self.setCursor(Qt.ArrowCursor)
+
     def _apply_drag(self, x: float) -> None:
+        """Move a single handle (start or end), keeping a 0.05s minimum gap."""
         t = pixel_to_seconds(x - _PAD, self._track_width(), self._duration)
         if self._dragging == "start":
             self._start = min(t, self._end - 0.05)
@@ -147,5 +191,17 @@ class TrimStrip(QWidget):
         else:
             self._end = max(t, self._start + 0.05)
             self._end = min(self._duration, self._end)
+        self.update()
+        self.trimChanged.emit(self._start, self._end)
+
+    def _apply_range(self, x: float) -> None:
+        """Move both handles together, preserving the selection length, clamped
+        so neither edge leaves [0, duration]."""
+        length = self._end0 - self._start0
+        shift = self._x_to_time(x) - self._press_t
+        new_start = self._start0 + shift
+        new_start = max(0.0, min(new_start, self._duration - length))
+        self._start = new_start
+        self._end = new_start + length
         self.update()
         self.trimChanged.emit(self._start, self._end)
