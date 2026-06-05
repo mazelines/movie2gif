@@ -17,8 +17,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..ffmpeg_runner import ConvertOptions, ConvertResult, VideoInfo, probe_video
 from ..presets import CUSTOM_LABEL, get_preset
+from ..updater import UpdateChecker
 from . import theme
 from .estimate import estimate_bytes, format_size, scaled_height
 from .frame_loader import FrameLoader
@@ -155,6 +157,10 @@ class MainWindow(QWidget):
         self._frame_loader = FrameLoader()
         self._frame_loader.framesReady.connect(self._on_frames_ready)
 
+        # update checker (started after show(), see launch())
+        self._updater = UpdateChecker(__version__)
+        self._updater.updateAvailable.connect(self._on_update_available)
+
         theme.apply_shadow(root, blur=60, dy=24, alpha=100)
         self._refresh_estimate()
 
@@ -173,6 +179,24 @@ class MainWindow(QWidget):
     def _on_drag_move(self, delta) -> None:
         if not self.isMaximized():
             self.move(self.pos() + delta)
+
+    # ---- update check -----------------------------------------------------
+    def start_update_check(self) -> None:
+        """Kick off the background 'newer build available?' check (post-show)."""
+        self._updater.start()
+
+    def _on_update_available(self, version: str, url: str) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle("업데이트")
+        box.setText(
+            f"새 버전 {version}이(가) 있습니다.\n현재 버전: {__version__}"
+        )
+        box.setInformativeText("다운로드 페이지를 여시겠습니까?")
+        download = box.addButton("다운로드", QMessageBox.AcceptRole)
+        box.addButton("나중에", QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is download:
+            QDesktopServices.openUrl(QUrl(url))
 
     # ---- file loading -----------------------------------------------------
     def _browse_file(self) -> None:
@@ -395,4 +419,5 @@ def launch() -> int:
     app.setStyleSheet(theme.app_qss())
     win = MainWindow()
     win.show()
+    win.start_update_check()
     return app.exec()
