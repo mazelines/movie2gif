@@ -1,0 +1,12 @@
+{
+  "host": "mazeline.tech",
+  "user": "mazeline",
+  "password": "YOUR_FTP_PASSWORD_HERE",
+  "remotePath": "/updates/movie2gif/",
+  "secure": false,
+  "uploads": [
+    "dist/movie2gif.exe",
+    "dist/movie2gif.zip",
+    "dist/latest.yml"
+  ]
+}
