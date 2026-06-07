@@ -403,6 +403,7 @@ class MainWindow(QWidget):
 
     # ---- shutdown ---------------------------------------------------------
     def closeEvent(self, ev) -> None:  # type: ignore[override]
+        self._frame_loader.stop()
         if self._worker is not None and self._thread is not None:
             self._closing = True
             self._worker.cancel()
